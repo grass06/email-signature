@@ -13,7 +13,7 @@ The logo is the original `assets/logo.svg`. `scripts/build-assets.js` embeds it 
 No build step and no dependencies. Open `index.html` in a browser.
 
 ```sh
-node scripts/build-assets.js # after replacing assets/logo.svg or assets/mountains.png
+node scripts/build-assets.js # after any change: embeds assets and stamps cache-busting hashes
 python scripts/extract-scenery.py <mockup.png>  # re-cut the mountains from a mock-up
 node scripts/run-tests.js    # headless Edge/Chrome: sizes, logo fidelity, long text, HTML export
 ```

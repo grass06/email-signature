@@ -14,3 +14,14 @@ const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
 fs.writeFileSync(path.join(root, 'assets/scenery-data.js'), head('assets/mountains.png') +
   `window.SS_SCENERY = { width: ${w}, height: ${h}, uri: 'data:image/png;base64,${png.toString('base64')}' };\n`);
 console.log('logo-data.js', svg.length, 'chars; scenery-data.js', w + 'x' + h, png.length, 'bytes');
+
+// Cache-bust: stamp each local script/stylesheet link in index.html with a hash of its
+// contents, so a browser can never pair a fresh page with stale cached code.
+const crypto = require('crypto');
+const indexPath = path.join(root, 'index.html');
+const stamped = fs.readFileSync(indexPath, 'utf8').replace(/(<(?:script|link)\b[^>]*?\b(?:src|href)=")([^"?#:]+\.(?:js|css))(?:\?v=[0-9a-f]+)?(")/g, (all, pre, file, post) => {
+  const hash = crypto.createHash('sha1').update(fs.readFileSync(path.join(root, file))).digest('hex').slice(0, 10);
+  return `${pre}${file}?v=${hash}${post}`;
+});
+fs.writeFileSync(indexPath, stamped);
+console.log('index.html asset links stamped');
