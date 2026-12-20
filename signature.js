@@ -1,0 +1,261 @@
+// SwiftServers signature engine: layout, SVG rendering, PNG export, HTML export.
+// One layout model feeds every output, so the preview, PNG and HTML always agree.
+(function (global) {
+  'use strict';
+
+  const W = 520;
+  const H = 80;
+  const BRAND = { bg: '#0d0d0d', mint: '#4dcda4', white: '#ffffff', grey: '#a6aeab' };
+  const FONT = 'Arial, Helvetica, sans-serif';
+  const PAD = 14;        // outer horizontal padding
+  const GAP = 16;        // space either side of the divider
+  const LOGO_GAP = 12;   // logo to wordmark
+  const ICON_W = 14;
+  const ICON_H = 10;
+  const ICON_GAP = 6;
+
+  const LOGO_SVG = global.SS_LOGO_SVG;
+  const LOGO_URI = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(LOGO_SVG)));
+
+  const DEFAULTS = Object.freeze({
+    name: 'grass06',
+    title: 'Founder & CEO',
+    email: 'grass06@swiftservers.org',
+    layout: 'classic',
+    showLogo: true,
+    logoSize: 56,
+    rounded: true,
+    assetBase: 'https://raw.githubusercontent.com/grass06/email-signature/main/assets/',
+  });
+
+  // ---- text measurement ---------------------------------------------------
+  const mctx = document.createElement('canvas').getContext('2d');
+  function textWidth(text, size, weight) {
+    mctx.font = `${weight} ${size}px ${FONT}`;
+    return mctx.measureText(text).width;
+  }
+
+  // Shrinks text to fit maxW (down to min size), then ellipsizes as a last resort.
+  function fitText(text, size, min, weight, maxW) {
+    for (let s = size; s >= min; s -= 0.5) {
+      const w = textWidth(text, s, weight);
+      if (w <= maxW) return { text, size: s, width: w, shrunk: s < size, truncated: false };
+    }
+    let t = text;
+    while (t.length > 1 && textWidth(t + '…', min, weight) > maxW) t = t.slice(0, -1);
+    const out = t + '…';
+    return { text: out, size: min, width: textWidth(out, min, weight), shrunk: true, truncated: true };
+  }
+
+  const LINE_SPECS = {
+    name:  { size: 17,   min: 11, weight: 700, fill: BRAND.white },
+    title: { size: 11.5, min: 9,  weight: 400, fill: BRAND.grey },
+    email: { size: 11.5, min: 9,  weight: 400, fill: BRAND.white },
+  };
+
+  function clean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+
+  function naturalDetailsWidth(st) {
+    let w = 0;
+    for (const key of ['name', 'title', 'email']) {
+      const v = clean(st[key]);
+      if (!v) continue;
+      const spec = LINE_SPECS[key];
+      w = Math.max(w, textWidth(v, spec.size, spec.weight) + (key === 'email' ? ICON_W + ICON_GAP : 0));
+    }
+    return Math.ceil(w);
+  }
+
+  // Lays out name / title / email in a column of width maxW, vertically centred.
+  function detailsSeg(st, x, maxW) {
+    const lines = [];
+    for (const key of ['name', 'title', 'email']) {
+      const v = clean(st[key]);
+      if (!v) continue;
+      const spec = LINE_SPECS[key];
+      const avail = maxW - (key === 'email' ? ICON_W + ICON_GAP : 0);
+      lines.push(Object.assign({ key, raw: v, weight: spec.weight, fill: spec.fill }, fitText(v, spec.size, spec.min, spec.weight, avail)));
+    }
+    // Box per line: cap height + descender (~0.95em). Gaps tuned to the reference.
+    const gaps = { name: 7, title: 8, email: 0 };
+    let total = 0;
+    lines.forEach((l, i) => {
+      l.box = Math.max(l.size * 0.95, l.key === 'email' ? ICON_H : 0);
+      total += l.box + (i < lines.length - 1 ? gaps[l.key] : 0);
+    });
+    let top = (H - total) / 2;
+    lines.forEach((l) => {
+      l.baseline = top + l.size * 0.76;
+      if (l.key === 'email') {
+        l.iconY = l.baseline - l.size * 0.36 - ICON_H / 2;
+        l.textX = x + ICON_W + ICON_GAP;
+      } else {
+        l.textX = x;
+      }
+      top += l.box + gaps[l.key];
+    });
+    return { type: 'details', x, w: maxW, lines };
+  }
+
+  function wordSeg(x, size) {
+    return { type: 'word', x, size, w: Math.ceil(textWidth('SwiftServers', size, 700)) };
+  }
+
+  // Picks the largest wordmark size (26 → 18) that leaves the details room to breathe.
+  function pickWordSize(fixedWidth, need) {
+    for (let ws = 26; ws > 18; ws--) {
+      const avail = W - fixedWidth - textWidth('SwiftServers', ws, 700);
+      if (avail >= need) return ws;
+    }
+    return 18;
+  }
+
+  // ---- layouts --------------------------------------------------------------
+  const LAYOUTS = {
+    // Logo + wordmark | details  (the reference design)
+    classic(st) {
+      const ls = st.showLogo ? st.logoSize : 0;
+      const need = naturalDetailsWidth(st);
+      const fixed = PAD + (ls ? ls + LOGO_GAP : 0) + GAP * 2 + 2 + PAD;
+      const word = wordSeg(PAD + (ls ? ls + LOGO_GAP : 0), pickWordSize(fixed, need));
+      const segs = [];
+      if (ls) segs.push({ type: 'logo', x: PAD, w: ls });
+      segs.push(word);
+      const divX = word.x + word.w + GAP;
+      segs.push({ type: 'divider', x: divX, w: 2 });
+      const dx = divX + 2 + GAP;
+      segs.push(detailsSeg(st, dx, W - PAD - dx));
+      return segs;
+    },
+    // Logo icon only | details  (most room for long names and addresses)
+    compact(st) {
+      const segs = [];
+      let x = PAD;
+      if (st.showLogo) {
+        segs.push({ type: 'logo', x, w: st.logoSize });
+        x += st.logoSize;
+      } else {
+        const word = wordSeg(x, 20);
+        segs.push(word);
+        x += word.w;
+      }
+      const divX = x + GAP;
+      segs.push({ type: 'divider', x: divX, w: 2 });
+      const dx = divX + 2 + GAP;
+      segs.push(detailsSeg(st, dx, W - PAD - dx));
+      return segs;
+    },
+    // Details | wordmark + logo  (brand anchored on the right)
+    reversed(st) {
+      const ls = st.showLogo ? st.logoSize : 0;
+      const need = naturalDetailsWidth(st);
+      const fixed = PAD + GAP * 2 + 2 + (ls ? LOGO_GAP + ls : 0) + PAD;
+      const ws = pickWordSize(fixed, need);
+      const wordW = Math.ceil(textWidth('SwiftServers', ws, 700));
+      const brandX = W - PAD - (ls ? ls + LOGO_GAP : 0) - wordW;
+      const divX = brandX - GAP - 2;
+      const segs = [detailsSeg(st, PAD, divX - GAP - PAD), { type: 'divider', x: divX, w: 2 }, wordSeg(brandX, ws)];
+      if (ls) segs.push({ type: 'logo', x: W - PAD - ls, w: ls });
+      return segs;
+    },
+  };
+
+  function layout(st) {
+    const segs = (LAYOUTS[st.layout] || LAYOUTS.classic)(st);
+    const notes = [];
+    const details = segs.find((s) => s.type === 'details');
+    for (const l of details.lines) {
+      const label = { name: 'Name', title: 'Job title', email: 'Email' }[l.key];
+      if (l.truncated) notes.push({ level: 'warn', text: `${label} is too long and was shortened with “…”.` + (st.layout !== 'compact' ? ' The Compact layout gives it more room.' : '') });
+      else if (l.shrunk) notes.push({ level: 'info', text: `${label} text was scaled down slightly to fit.` });
+    }
+    return { segs, notes };
+  }
+
+  // ---- SVG ------------------------------------------------------------------
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  const r2 = (n) => Math.round(n * 100) / 100;
+
+  function envelopeSVG(x, y) {
+    return `<rect x="${r2(x)}" y="${r2(y)}" width="${ICON_W}" height="${ICON_H}" rx="2" fill="${BRAND.mint}"/>` +
+      `<path d="M${r2(x + 1.6)} ${r2(y + 2)} L${r2(x + ICON_W / 2)} ${r2(y + 6)} L${r2(x + ICON_W - 1.6)} ${r2(y + 2)}" fill="none" stroke="${BRAND.bg}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+
+  function toSVG(st, model, scale) {
+    scale = scale || 1;
+    const out = [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${W * scale}" height="${H * scale}" viewBox="0 0 ${W} ${H}" role="img" aria-label="SwiftServers email signature">`,
+      `<rect width="${W}" height="${H}" rx="${st.rounded ? 8 : 0}" fill="${BRAND.bg}"/>`,
+    ];
+    for (const s of model.segs) {
+      if (s.type === 'logo') {
+        out.push(`<image x="${s.x}" y="${r2((H - s.w) / 2)}" width="${s.w}" height="${s.w}" preserveAspectRatio="xMidYMid meet" href="${LOGO_URI}"/>`);
+      } else if (s.type === 'word') {
+        out.push(`<text x="${s.x}" y="${r2(H / 2 + s.size * 0.358)}" font-family="${FONT}" font-size="${s.size}" font-weight="700" fill="${BRAND.white}">Swift<tspan fill="${BRAND.mint}">Servers</tspan></text>`);
+      } else if (s.type === 'divider') {
+        out.push(`<rect x="${s.x}" y="14" width="2" height="52" rx="1" fill="${BRAND.mint}"/>`);
+      } else if (s.type === 'details') {
+        for (const l of s.lines) {
+          if (l.key === 'email') out.push(envelopeSVG(s.x, l.iconY));
+          out.push(`<text x="${r2(l.textX)}" y="${r2(l.baseline)}" font-family="${FONT}" font-size="${l.size}" font-weight="${l.weight}" fill="${l.fill}" xml:space="preserve">${esc(l.text)}</text>`);
+        }
+      }
+    }
+    out.push('</svg>');
+    return out.join('');
+  }
+
+  // ---- PNG ------------------------------------------------------------------
+  async function toCanvas(st, model, scale) {
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(toSVG(st, model, scale));
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = W * scale;
+    c.height = H * scale;
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  async function toPNG(st, model, scale) {
+    const c = await toCanvas(st, model, scale || 1);
+    return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('PNG encoding failed'))), 'image/png'));
+  }
+
+  // ---- email HTML (tables + inline CSS for Gmail / Outlook) -------------------
+  function toHTML(st, model) {
+    const base = String(st.assetBase || DEFAULTS.assetBase).replace(/\/?$/, '/');
+    const cells = [];
+    const spacer = (w) => w > 0 && cells.push(`<td width="${w}" style="width:${w}px;font-size:0;line-height:0;">&nbsp;</td>`);
+    let cursor = 0;
+    for (const s of model.segs) {
+      const x = Math.round(s.x);
+      spacer(x - cursor);
+      const w = Math.round(s.w);
+      if (s.type === 'logo') {
+        cells.push(`<td width="${w}" valign="middle" style="width:${w}px;line-height:0;"><img src="${esc(base)}logo.png" width="${w}" height="${w}" alt="SwiftServers" style="display:block;width:${w}px;height:${w}px;border:0;outline:none;text-decoration:none;"></td>`);
+      } else if (s.type === 'word') {
+        cells.push(`<td width="${w}" valign="middle" style="width:${w}px;white-space:nowrap;font-family:${FONT};font-size:${s.size}px;line-height:${s.size}px;font-weight:bold;color:${BRAND.white};">Swift<span style="color:${BRAND.mint};">Servers</span></td>`);
+      } else if (s.type === 'divider') {
+        cells.push(`<td width="2" valign="middle" style="width:2px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="2" height="52" bgcolor="${BRAND.mint}" style="width:2px;height:52px;background-color:${BRAND.mint};font-size:0;line-height:0;">&nbsp;</td></tr></table></td>`);
+      } else if (s.type === 'details') {
+        const rows = s.lines.map((l, i) => {
+          const mt = i === 0 ? 0 : (s.lines[i - 1].key === 'name' ? 5 : 6);
+          const common = `font-family:${FONT};font-size:${l.size}px;line-height:${Math.round(l.size * 1.2)}px;font-weight:${l.weight === 700 ? 'bold' : 'normal'};white-space:nowrap;padding-top:${mt}px;`;
+          if (l.key === 'email') {
+            return `<tr><td style="${common}color:${BRAND.white};"><img src="${esc(base)}envelope.png" width="${ICON_W}" height="${ICON_H}" alt="" style="display:inline-block;width:${ICON_W}px;height:${ICON_H}px;border:0;vertical-align:middle;margin-right:${ICON_GAP}px;"><a href="mailto:${esc(l.raw)}" style="color:${BRAND.white};text-decoration:none;">${esc(l.text)}</a></td></tr>`;
+          }
+          return `<tr><td style="${common}color:${l.fill};">${esc(l.text)}</td></tr>`;
+        }).join('');
+        cells.push(`<td width="${w}" valign="middle" style="width:${w}px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0">${rows}</table></td>`);
+      }
+      cursor = x + w;
+    }
+    spacer(W - cursor);
+    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${W}" height="${H}" bgcolor="${BRAND.bg}" style="width:${W}px;height:${H}px;background-color:${BRAND.bg};border-collapse:separate;border-radius:${st.rounded ? 8 : 0}px;mso-table-lspace:0pt;mso-table-rspace:0pt;"><tr>${cells.join('')}</tr></table>`;
+  }
+
+  global.SwiftSignature = { W, H, BRAND, DEFAULTS, LOGO_SVG, LOGO_URI, layout, toSVG, toCanvas, toPNG, toHTML };
+})(window);

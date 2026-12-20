@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="SwiftServers">
+  <rect width="512" height="512" rx="116" fill="#0d0d0d"/>
+  <rect x="6" y="6" width="500" height="500" rx="110" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="12"/>
+  <path fill="#4dcda4" fill-rule="evenodd" d="M202.45 128.9 A4 4 0 0 1 206.29 126 L437.97 126 A4 4 0 0 1 441.81 131.1 L412.57 233.1 A4 4 0 0 1 408.72 236 L177.04 236 A4 4 0 0 1 173.2 230.9 Z M360.38 164 L350.63 198 L384.63 198 L394.38 164 Z"/>
+  <path fill="#4dcda4" fill-rule="evenodd" d="M99.43 278.9 A4 4 0 0 1 103.28 276 L334.96 276 A4 4 0 0 1 338.8 281.1 L309.55 383.1 A4 4 0 0 1 305.71 386 L74.03 386 A4 4 0 0 1 70.19 380.9 Z M127.37 314 L117.62 348 L151.62 348 L161.37 314 Z"/>
+</svg>

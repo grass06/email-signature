@@ -1,0 +1,129 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Signature tests</title></head>
+<body>
+<pre id="out">running</pre>
+<script src="../assets/logo-data.js"></script>
+<script src="../signature.js"></script>
+<script>
+(async () => {
+  const SS = window.SwiftSignature;
+  const results = [];
+  const check = (name, ok, detail) => results.push({ name, ok: !!ok, detail: detail === undefined ? '' : detail });
+  const st = (o) => Object.assign({}, SS.DEFAULTS, o || {});
+  const pngDims = async (blob) => { const b = await createImageBitmap(blob); return [b.width, b.height]; };
+
+  try {
+    // 1-2. default output and PNG dimensions
+    const def = st();
+    const m = SS.layout(def);
+    check('default layout is classic with logo, wordmark, divider, details',
+      m.segs.map((s) => s.type).join(',') === 'logo,word,divider,details', m.segs.map((s) => s.type).join(','));
+    check('default has no fit warnings', m.notes.length === 0, JSON.stringify(m.notes));
+    const d1 = await pngDims(await SS.toPNG(def, m, 1));
+    check('PNG 1x is 520x80', d1[0] === 520 && d1[1] === 80, d1.join('x'));
+    const d2 = await pngDims(await SS.toPNG(def, m, 2));
+    check('PNG 2x is 1040x160', d2[0] === 1040 && d2[1] === 160, d2.join('x'));
+
+    // background is opaque dark (no transparency / white margins), corners rounded
+    const c = await SS.toCanvas(def, m, 1);
+    const px = (x, y) => Array.from(c.getContext('2d').getImageData(x, y, 1, 1).data);
+    check('background pixel is opaque #0d0d0d', px(6, 40).join() === '13,13,13,255', px(6, 40).join());
+    check('right edge pixel is opaque dark', px(517, 40)[3] === 255 && px(517, 40)[0] < 20, px(517, 40).join());
+    check('rounded corner pixel is cut', px(0, 0)[3] === 0, px(0, 0).join());
+    const sq = await SS.toCanvas(st({ rounded: false }), SS.layout(st({ rounded: false })), 1);
+    check('square corners option fills corner', Array.from(sq.getContext('2d').getImageData(0, 0, 1, 1).data).join() === '13,13,13,255');
+
+    // 3. logo preserved: signature's logo region matches the original SVG rendered alone
+    const logoSeg = m.segs.find((s) => s.type === 'logo');
+    const ref = document.createElement('canvas'); ref.width = 80; ref.height = 80;
+    const rctx = ref.getContext('2d');
+    rctx.fillStyle = '#0d0d0d'; rctx.fillRect(0, 0, 80, 80);
+    const li = new Image(); li.src = SS.LOGO_URI; await li.decode();
+    const ly = (80 - logoSeg.w) / 2;
+    rctx.drawImage(li, logoSeg.x, ly, logoSeg.w, logoSeg.w);
+    const a = c.getContext('2d').getImageData(logoSeg.x, ly, logoSeg.w, logoSeg.w).data;
+    const b = rctx.getImageData(logoSeg.x, ly, logoSeg.w, logoSeg.w).data;
+    let diff = 0; for (let i = 0; i < a.length; i++) diff = Math.max(diff, Math.abs(a[i] - b[i]));
+    check('logo pixels match the original SVG (max channel diff <= 2)', diff <= 2, 'max diff ' + diff);
+    check('logo is square (proportions kept)', /<image [^>]*width="56" height="56"/.test(SS.toSVG(def, m)));
+    check('mint matches logo colour', SS.LOGO_SVG.includes('fill="' + SS.BRAND.mint + '"'));
+
+    // 4. text fields flow into output
+    const custom = st({ name: 'Ada Lovelace', title: 'Head of Support', email: 'ada@swiftservers.org' });
+    const cs = SS.toSVG(custom, SS.layout(custom));
+    check('custom fields appear in SVG', cs.includes('Ada Lovelace') && cs.includes('Head of Support') && cs.includes('ada@swiftservers.org'));
+    const esc = st({ name: 'A <b>&</b> "Q"' });
+    check('special characters are escaped', SS.toSVG(esc, SS.layout(esc)).includes('A &lt;b&gt;&amp;&lt;/b&gt; &quot;Q&quot;'));
+
+    // 7. long text never escapes the 520x80 box, in every layout / logo setting
+    const longs = [
+      { email: 'firstname.lastname.operations@infrastructure.swiftservers.org' },
+      { name: 'Maximilian Alexander Featherstonehaugh-Wolfeschlegel', title: 'Senior Vice President of Global Infrastructure Operations' },
+      { email: 'x'.repeat(110) + '@swiftservers.org', name: 'y'.repeat(70) },
+    ];
+    let worst = '';
+    let allIn = true;
+    for (const lo of longs) for (const layout of ['classic', 'compact', 'reversed']) for (const showLogo of [true, false]) for (const logoSize of [32, 56, 68]) {
+      const s = st(Object.assign({ layout, showLogo, logoSize }, lo));
+      const mm = SS.layout(s);
+      const det = mm.segs.find((x) => x.type === 'details');
+      const div = mm.segs.find((x) => x.type === 'divider');
+      for (const l of det.lines) {
+        const right = l.textX + l.width;
+        const limit = layout === 'reversed' ? div.x - 15.5 : 520 - 13.5;
+        if (right > limit || l.textX < 0) { allIn = false; worst = `${layout}/${showLogo}/${logoSize} ${l.key} ends at ${right.toFixed(1)} > ${limit}`; }
+      }
+      for (const sg of mm.segs) if (sg.x < 0 || sg.x + sg.w > 520.5) { allIn = false; worst = `${layout} seg ${sg.type} out of bounds`; }
+      if (layout === 'compact' && lo === longs[0] && showLogo && logoSize === 56) {
+        check('compact layout fits the long email without truncating', !det.lines.find((l) => l.key === 'email').truncated);
+      }
+    }
+    check('long names / emails stay inside the signature in all layouts', allIn, worst);
+    const trunc = st({ email: 'x'.repeat(110) + '@swiftservers.org' });
+    check('over-long email produces a visible warning', SS.layout(trunc).notes.some((n) => n.level === 'warn'));
+
+    // 6. HTML export is email-compatible
+    const h = SS.toHTML(def, m);
+    check('HTML uses tables', h.startsWith('<table') && (h.match(/<table/g) || []).length >= 2);
+    check('HTML has no <style>, classes, SVG or data URIs', !/<style|class=|<svg|data:/.test(h));
+    check('HTML email is a mailto link', h.includes('href="mailto:grass06@swiftservers.org"'));
+    check('HTML uses hosted logo PNG', h.includes('src="' + SS.DEFAULTS.assetBase + 'logo.png"'));
+    const outerCells = h.replace(/^<table[^>]*><tr>/, '').replace(/<\/tr><\/table>$/, '');
+    const topLevel = []; let depth = 0;
+    outerCells.replace(/<(\/?)(table|td)\b([^>]*)>/g, (all, close, tag, attrs) => {
+      if (tag === 'table') depth += close ? -1 : 1;
+      else if (!close && depth === 0) topLevel.push(Number((attrs.match(/width="(\d+)"/) || [0, 0])[1]));
+      return all;
+    });
+    const sum = topLevel.reduce((x, y) => x + y, 0);
+    check('HTML column widths sum to 520', sum === 520, topLevel.join('+') + '=' + sum);
+    const dom = new DOMParser().parseFromString(h, 'text/html');
+    check('HTML parses cleanly', dom.querySelector('table') && dom.querySelectorAll('a[href^="mailto:"]').length === 1);
+
+    // hosted assets rendered from the exact SVG
+    const lc = document.createElement('canvas'); lc.width = 256; lc.height = 256;
+    lc.getContext('2d').drawImage(li, 0, 0, 256, 256);
+    const ec = document.createElement('canvas'); ec.width = 28; ec.height = 20;
+    const ei = new Image();
+    ei.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="20" viewBox="0 0 14 10"><rect width="14" height="10" rx="2" fill="#4dcda4"/><path d="M1.6 2 L7 6 L12.4 2" fill="none" stroke="#0d0d0d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+    await ei.decode();
+    ec.getContext('2d').drawImage(ei, 0, 0);
+    const defPng = (await SS.toCanvas(def, m, 1)).toDataURL('image/png');
+    const def2x = (await SS.toCanvas(def, m, 2)).toDataURL('image/png');
+    const longS = st({ email: 'firstname.lastname.operations@infrastructure.swiftservers.org', name: 'Maximilian Featherstonehaugh' });
+    const longPng = (await SS.toCanvas(longS, SS.layout(longS), 2)).toDataURL('image/png');
+    const variants = {};
+    for (const layout of ['compact', 'reversed']) { const s = st({ layout }); variants[layout] = (await SS.toCanvas(s, SS.layout(s), 2)).toDataURL('image/png'); }
+
+    document.getElementById('out').textContent = JSON.stringify({
+      results, html: h,
+      files: { 'assets/logo.png': lc.toDataURL('image/png'), 'assets/envelope.png': ec.toDataURL('image/png'),
+        'tests/out/default.png': defPng, 'tests/out/default@2x.png': def2x, 'tests/out/long@2x.png': longPng,
+        'tests/out/compact@2x.png': variants.compact, 'tests/out/reversed@2x.png': variants.reversed },
+    });
+  } catch (e) {
+    document.getElementById('out').textContent = JSON.stringify({ results, error: String(e && e.stack || e) });
+  }
+})();
+</script>
+</body></html>

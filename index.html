@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Signature Generator · SwiftServers</title>
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="https://swiftservers.org/" target="_blank" rel="noopener">
+      <img src="assets/logo.svg" width="36" height="36" alt="SwiftServers logo">
+      <span class="wordmark">Swift<span>Servers</span></span>
+    </a>
+    <span class="divider" aria-hidden="true"></span>
+    <h1>Signature Generator</h1>
+  </header>
+
+  <main class="layout">
+    <section class="panel controls" aria-labelledby="customize-h">
+      <div class="panel-head">
+        <h2 id="customize-h">Customize</h2>
+        <button type="button" class="btn ghost small" id="reset">Reset to default</button>
+      </div>
+
+      <div class="field">
+        <label for="f-name">Display name</label>
+        <input id="f-name" data-key="name" type="text" maxlength="80" autocomplete="name" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="f-title">Job title / position</label>
+        <input id="f-title" data-key="title" type="text" maxlength="80" autocomplete="organization-title">
+      </div>
+      <div class="field">
+        <label for="f-email">Email address</label>
+        <input id="f-email" data-key="email" type="email" maxlength="120" autocomplete="email" spellcheck="false">
+      </div>
+
+      <fieldset class="field">
+        <legend>Layout</legend>
+        <div class="segmented" role="radiogroup">
+          <label><input type="radio" name="layout" value="classic"><span>Classic</span></label>
+          <label><input type="radio" name="layout" value="compact"><span>Compact</span></label>
+          <label><input type="radio" name="layout" value="reversed"><span>Reversed</span></label>
+        </div>
+        <p class="hint" id="layout-hint"></p>
+      </fieldset>
+
+      <div class="field row">
+        <span class="label" id="logo-lbl">Show logo</span>
+        <label class="switch"><input id="f-logo" data-key="showLogo" type="checkbox" aria-labelledby="logo-lbl"><span></span></label>
+      </div>
+      <div class="field" id="size-field">
+        <label for="f-size">Logo size <output id="size-out" for="f-size"></output></label>
+        <input id="f-size" data-key="logoSize" type="range" min="32" max="68" step="1">
+      </div>
+      <div class="field row">
+        <span class="label" id="round-lbl">Rounded corners</span>
+        <label class="switch"><input id="f-round" data-key="rounded" type="checkbox" aria-labelledby="round-lbl"><span></span></label>
+      </div>
+
+      <details class="advanced">
+        <summary>Advanced: hosted images for HTML export</summary>
+        <div class="field">
+          <label for="f-base">Asset base URL</label>
+          <input id="f-base" data-key="assetBase" type="url" spellcheck="false">
+          <p class="hint">Email clients can't show embedded SVGs, so the HTML signature loads <code>logo.png</code> and <code>envelope.png</code> from this address. The default points at the hosted copies of the original logo.</p>
+        </div>
+      </details>
+    </section>
+
+    <section class="panel preview" aria-labelledby="preview-h">
+      <div class="panel-head">
+        <h2 id="preview-h">Live preview</h2>
+        <div class="segmented tiny" role="radiogroup" aria-label="Preview backdrop">
+          <label><input type="radio" name="backdrop" value="light" checked><span>Light inbox</span></label>
+          <label><input type="radio" name="backdrop" value="dark"><span>Dark inbox</span></label>
+        </div>
+      </div>
+
+      <div class="stage" id="stage" data-backdrop="light">
+        <div class="mail-lines" aria-hidden="true"><i></i><i></i><i class="short"></i></div>
+        <div class="sig" id="sig"></div>
+      </div>
+      <p class="meta"><span class="badge">520 × 80 px</span> <span id="scale-note"></span></p>
+      <ul class="notes" id="notes" aria-live="polite"></ul>
+
+      <div class="exports">
+        <h3>Export</h3>
+        <div class="export-grid">
+          <div class="export-card">
+            <div class="ec-head"><strong>PNG image</strong>
+              <select id="png-scale" aria-label="PNG resolution">
+                <option value="1">520 × 80 (1×)</option>
+                <option value="2">1040 × 160 (2×, retina)</option>
+              </select>
+            </div>
+            <div class="ec-actions">
+              <button type="button" class="btn primary" id="dl-png">Download PNG</button>
+              <button type="button" class="btn" id="copy-img">Copy image</button>
+            </div>
+          </div>
+          <div class="export-card">
+            <div class="ec-head"><strong>Email HTML</strong><span class="muted">Gmail · Outlook · Apple Mail</span></div>
+            <div class="ec-actions">
+              <button type="button" class="btn primary" id="copy-rich" title="Paste straight into Gmail or Outlook signature settings">Copy signature</button>
+              <button type="button" class="btn" id="copy-html">Copy HTML code</button>
+              <button type="button" class="btn" id="dl-html">Download .html</button>
+            </div>
+          </div>
+        </div>
+        <details class="code">
+          <summary>View HTML code</summary>
+          <textarea id="html-out" readonly spellcheck="false" aria-label="Generated HTML"></textarea>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/logo-data.js"></script>
+  <script src="signature.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
