@@ -46,6 +46,17 @@
     const lc0 = await SS.toCanvas(left, lm, 1); let lmax = 0, rmax = 0;
     for (let x = 0; x < 16; x++) for (let y = 30; y < 70; y++) { lmax = Math.max(lmax, ...Array.from(lc0.getContext('2d').getImageData(x, y, 1, 1).data).slice(0, 3)); rmax = Math.max(rmax, ...Array.from(lc0.getContext('2d').getImageData(504 + x, y, 1, 1).data).slice(0, 3)); }
     check('left scenery renders on the left and not the right', lmax > 40 && rmax <= 13, 'left ' + lmax + ', right ' + rmax);
+    const ctr = st({ scenerySide: 'center' }); const cm = SS.layout(ctr); const csvg = SS.toSVG(ctr, cm);
+    const cword = cm.segs.find((s) => s.type === 'word');
+    check('centre scenery leaves the layout (and logo) where it was', JSON.stringify(cm.segs) === JSON.stringify(SS.layout(st({ scenery: false })).segs));
+    check('centre scenery peaks are centred on the wordmark', Math.abs(cm.sceneryX + SS.CENTER_W * SS.CENTER_FOCUS - (cword.x + cword.w / 2)) < 0.01, cm.sceneryX);
+    check('centre scenery is dimmed, edge-faded and under the text', csvg.includes('mask="url(#ss-center-mask)" opacity="0.75"') && csvg.indexOf('data:image/png') < csvg.indexOf('<text'));
+    const cc = await SS.toCanvas(ctr, cm, 1); let cmax = 0, cright = 0;
+    for (let x = Math.round(cm.sceneryX + 40); x < cm.sceneryX + 90; x++) for (let y = 62; y < 78; y++) cmax = Math.max(cmax, ...Array.from(cc.getContext('2d').getImageData(x, y, 1, 1).data).slice(0, 3));
+    for (let x = 504; x < 520; x++) for (let y = 30; y < 70; y++) cright = Math.max(cright, ...Array.from(cc.getContext('2d').getImageData(x, y, 1, 1).data).slice(0, 3));
+    check('centre scenery renders behind the brand, not at the edge', cmax > 25 && cright <= 13, 'centre ' + cmax + ', right edge ' + cright);
+    const ch = SS.toHTML(ctr, cm);
+    check('centre scenery HTML puts the scene on the wordmark cell only', ch.includes('scenery-center.png') && !ch.includes('scenery-bg') && /<td width="\d+" valign="middle" background="[^"]+scenery-center\.png" height="80" style="[^"]*">Swift/.test(ch));
     check('left scenery HTML uses the mirrored background', SS.toHTML(left, lm).includes('scenery-bg-left.png'));
     check('scenery is drawn before (under) the text', svgDef.indexOf('data:image/png') < svgDef.indexOf('<text'));
     check('scenery toggle removes it', !SS.toSVG(plain, SS.layout(plain)).includes('data:image/png'));
@@ -95,7 +106,7 @@
     ];
     let worst = '';
     let allIn = true;
-    for (const lo of longs) for (const layout of ['classic', 'compact', 'reversed']) for (const showLogo of [true, false]) for (const logoSize of [32, 56, 68]) for (const scenery of [true, false]) for (const scenerySide of ['left', 'right']) {
+    for (const lo of longs) for (const layout of ['classic', 'compact', 'reversed']) for (const showLogo of [true, false]) for (const logoSize of [32, 56, 68]) for (const scenery of [true, false]) for (const scenerySide of ['left', 'center', 'right']) {
       const s = st(Object.assign({ layout, showLogo, logoSize, scenery, scenerySide }, lo));
       const mm = SS.layout(s);
       const det = mm.segs.find((x) => x.type === 'details');
@@ -155,7 +166,7 @@
 
     document.getElementById('out').textContent = JSON.stringify({
       results, html: h,
-      files: { 'assets/scenery-bg.png': await bgPng('right'), 'assets/scenery-bg-left.png': await bgPng('left'), 'assets/logo.png': lc.toDataURL('image/png'), 'assets/envelope.png': ec.toDataURL('image/png'),
+      files: { 'assets/scenery-bg.png': await bgPng('right'), 'assets/scenery-bg-left.png': await bgPng('left'), 'assets/scenery-center.png': await (async () => { const cv = document.createElement('canvas'); cv.width = Math.round(SS.CENTER_W); cv.height = 80; const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SS.sceneryCenterSVG()); await im.decode(); cv.getContext('2d').drawImage(im, 0, 0); return cv.toDataURL('image/png'); })(), 'tests/out/center@2x.png': (await SS.toCanvas(ctr, cm, 2)).toDataURL('image/png'), 'assets/logo.png': lc.toDataURL('image/png'), 'assets/envelope.png': ec.toDataURL('image/png'),
         'tests/out/default.png': defPng, 'tests/out/default@2x.png': def2x, 'tests/out/long@2x.png': longPng,
         'tests/out/compact@2x.png': variants.compact, 'tests/out/reversed@2x.png': variants.reversed, 'tests/out/left@2x.png': (await SS.toCanvas(left, lm, 2)).toDataURL('image/png'), 'tests/out/left-reversed@2x.png': await (async () => { const s = st({ layout: 'reversed', scenerySide: 'left' }); return (await SS.toCanvas(s, SS.layout(s), 2)).toDataURL('image/png'); })() },
     });

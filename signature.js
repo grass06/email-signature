@@ -21,6 +21,11 @@
   const SCENERY = global.SS_SCENERY;
   const SCENE_W = Math.round((H * SCENERY.width / SCENERY.height) * 100) / 100;
   const SCENE_CLEAR = 80; // content stops this far from the scenery's edge so the peaks stay clear
+  const CENTER_OPACITY = 0.75; // centre scenery sits behind the wordmark, so it is dimmed to keep it readable
+  const CENTER_SCALE = 1.25;   // and drawn larger, anchored to the bottom, so the peaks fill the brand area
+  const CENTER_FOCUS = 0.62;   // horizontal position of the peaks within the art; this point is centred on the brand
+  const CENTER_W = Math.round(SCENE_W * CENTER_SCALE * 100) / 100;
+  const CENTER_H = Math.round(H * CENTER_SCALE * 100) / 100;
 
   const DEFAULTS = Object.freeze({
     name: 'grass06',
@@ -40,7 +45,7 @@
   // Text area: on the scenery side, name/title/email keep SCENE_CLEAR away from the edge.
   // The logo and wordmark never move; the mountains simply sit behind them.
   function sceneryOn(st) { return !!st.scenery; }
-  function sceneSide(st) { return st.scenerySide === 'left' ? 'left' : 'right'; }
+  function sceneSide(st) { return st.scenerySide === 'left' || st.scenerySide === 'center' ? st.scenerySide : 'right'; }
   function leftLimit(st) { return sceneryOn(st) && sceneSide(st) === 'left' ? SCENE_CLEAR : PAD; }
   function rightLimit(st) { return W - (sceneryOn(st) && sceneSide(st) === 'right' ? SCENE_CLEAR : PAD); }
 
@@ -190,7 +195,14 @@
       }
       else if (l.shrunk) notes.push({ level: 'info', text: `${label} text was scaled down slightly to fit.` });
     }
-    return { segs, notes, scenery: sceneryOn(st) ? sceneSide(st) : null };
+    const scenery = sceneryOn(st) ? sceneSide(st) : null;
+    let sceneryX = null;
+    if (scenery === 'center') {
+      // Centred behind the brand: the wordmark, or the logo when there is no wordmark.
+      const anchor = segs.find((s) => s.type === 'word') || segs.find((s) => s.type === 'logo');
+      sceneryX = r2(Math.max(0, Math.min(W - CENTER_W, anchor.x + anchor.w / 2 - CENTER_W * CENTER_FOCUS)));
+    }
+    return { segs, notes, scenery, sceneryX };
   }
 
   // ---- SVG ------------------------------------------------------------------
@@ -205,11 +217,31 @@
   }
 
   // The mountains hug the chosen edge; on the left they are mirrored so the peaks face inwards.
-  function sceneryImage(side) {
+  function sceneryImage(side, x) {
     const img = `<image x="0" y="0" width="${SCENE_W}" height="${H}" preserveAspectRatio="none" href="${SCENERY.uri}"/>`;
+    if (side === 'center') {
+      const big = `<image x="0" y="${r2(H - CENTER_H)}" width="${CENTER_W}" height="${CENTER_H}" preserveAspectRatio="none" href="${SCENERY.uri}"/>`;
+      return `<g transform="translate(${x || 0} 0)">${centerScene(big)}</g>`;
+    }
     return side === 'left'
       ? `<g transform="matrix(-1 0 0 1 ${SCENE_W} 0)">${img}</g>`
       : `<g transform="translate(${r2(W - SCENE_W)} 0)">${img}</g>`;
+  }
+
+  // Behind the brand the scene is dimmed and faded at both edges so it has no hard sides.
+  function centerScene(img) {
+    return `<defs><linearGradient id="ss-center-fade" x1="0" x2="1" y1="0" y2="0">` +
+      `<stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".22" stop-color="#fff"/>` +
+      `<stop offset=".78" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+      `<mask id="ss-center-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${CENTER_W}" height="${H}">` +
+      `<rect width="${CENTER_W}" height="${H}" fill="url(#ss-center-fade)"/></mask></defs>` +
+      `<g mask="url(#ss-center-mask)" opacity="${CENTER_OPACITY}">${img}</g>`;
+  }
+
+  // Transparent centre scene on its own, hosted for the HTML signature (sits behind the wordmark cell).
+  function sceneryCenterSVG() {
+    const w = Math.round(CENTER_W);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${H}" viewBox="0 0 ${w} ${H}">${sceneryImage('center', 0)}</svg>`;
   }
 
   // 520x80 charcoal + mountains, used as the HTML signature's background image.
@@ -225,7 +257,7 @@
     ];
     if (model.scenery) {
       out.push(`<defs><clipPath id="ss-sig-clip"><rect width="${W}" height="${H}" rx="${st.rounded ? 8 : 0}"/></clipPath></defs>`,
-        `<g clip-path="url(#ss-sig-clip)">${sceneryImage(model.scenery)}</g>`);
+        `<g clip-path="url(#ss-sig-clip)">${sceneryImage(model.scenery, model.sceneryX)}</g>`);
     }
     for (const s of model.segs) {
       if (s.type === 'logo') {
@@ -268,14 +300,20 @@
     const cells = [];
     const spacer = (w) => w > 0 && cells.push(`<td width="${w}" style="width:${w}px;font-size:0;line-height:0;">&nbsp;</td>`);
     let cursor = 0;
+    // Centre scenery rides on the brand cell it is centred on.
+    const anchor = model.scenery === 'center' ? (model.segs.find((s) => s.type === 'word') || model.segs.find((s) => s.type === 'logo')) : null;
+    const cellBg = (s) => s === anchor
+      ? ` background="${esc(base)}scenery-center.png" height="${H}"` : '';
+    const cellBgCss = (s) => s === anchor
+      ? `height:${H}px;background-image:url('${esc(base)}scenery-center.png');background-repeat:no-repeat;background-position:center center;` : '';
     for (const s of model.segs) {
       const x = Math.round(s.x);
       spacer(x - cursor);
       const w = Math.round(s.w);
       if (s.type === 'logo') {
-        cells.push(`<td width="${w}" valign="middle" style="width:${w}px;line-height:0;"><img src="${esc(base)}logo.png" width="${w}" height="${w}" alt="SwiftServers" style="display:block;width:${w}px;height:${w}px;border:0;outline:none;text-decoration:none;"></td>`);
+        cells.push(`<td width="${w}" valign="middle"${cellBg(s)} style="width:${w}px;line-height:0;${cellBgCss(s)}"><img src="${esc(base)}logo.png" width="${w}" height="${w}" alt="SwiftServers" style="display:block;width:${w}px;height:${w}px;border:0;outline:none;text-decoration:none;"></td>`);
       } else if (s.type === 'word') {
-        cells.push(`<td width="${w}" valign="middle" style="width:${w}px;white-space:nowrap;font-family:${FONT};font-size:${s.size}px;line-height:${s.size}px;font-weight:bold;color:${BRAND.white};">Swift<span style="color:${BRAND.mint};">Servers</span></td>`);
+        cells.push(`<td width="${w}" valign="middle"${cellBg(s)} style="width:${w}px;${cellBgCss(s)}white-space:nowrap;font-family:${FONT};font-size:${s.size}px;line-height:${s.size}px;font-weight:bold;color:${BRAND.white};">Swift<span style="color:${BRAND.mint};">Servers</span></td>`);
       } else if (s.type === 'divider') {
         cells.push(`<td width="2" valign="middle" style="width:2px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="2" height="52" bgcolor="${BRAND.mint}" style="width:2px;height:52px;background-color:${BRAND.mint};font-size:0;line-height:0;">&nbsp;</td></tr></table></td>`);
       } else if (s.type === 'details') {
@@ -294,10 +332,11 @@
     spacer(W - cursor);
     // Scenery rides on a 520x80 background image; clients without background-image support show plain charcoal.
     const bgFile = model.scenery === 'left' ? 'scenery-bg-left.png' : 'scenery-bg.png';
-    const bgImg = model.scenery ? ` background="${esc(base)}${bgFile}"` : '';
-    const bgCss = model.scenery ? `background-image:url('${esc(base)}${bgFile}');background-repeat:no-repeat;background-position:0 0;` : '';
+    const edgeScene = model.scenery && model.scenery !== 'center';
+    const bgImg = edgeScene ? ` background="${esc(base)}${bgFile}"` : '';
+    const bgCss = edgeScene ? `background-image:url('${esc(base)}${bgFile}');background-repeat:no-repeat;background-position:0 0;` : '';
     return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${W}" height="${H}" bgcolor="${BRAND.bg}"${bgImg} style="width:${W}px;height:${H}px;background-color:${BRAND.bg};${bgCss}border-collapse:separate;border-radius:${st.rounded ? 8 : 0}px;mso-table-lspace:0pt;mso-table-rspace:0pt;"><tr>${cells.join('')}</tr></table>`;
   }
 
-  global.SwiftSignature = { W, H, BRAND, SCENE_W, SCENE_CLEAR, SCENERY, sceneryBackgroundSVG, DEFAULTS, LOGO_SVG, LOGO_URI, layout, toSVG, toCanvas, toPNG, toHTML };
+  global.SwiftSignature = { W, H, BRAND, SCENE_W, CENTER_W, CENTER_FOCUS, SCENE_CLEAR, SCENERY, sceneryBackgroundSVG, sceneryCenterSVG, DEFAULTS, LOGO_SVG, LOGO_URI, layout, toSVG, toCanvas, toPNG, toHTML };
 })(window);
