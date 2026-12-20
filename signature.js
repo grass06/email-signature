@@ -159,7 +159,11 @@
         segs.push(word);
         x += word.w;
       }
-      const divX = x + GAP;
+      // With the mountains behind the brand, the bar moves to the centre and the
+      // open space between the logo and the bar becomes the scene's stage.
+      const staged = sceneryOn(st) && sceneSide(st) === 'center';
+      const divX = staged ? Math.round(W / 2 - 1) : x + GAP;
+      if (staged) segs.push({ type: 'scene', x, w: divX - x });
       segs.push({ type: 'divider', x: divX, w: 2 });
       const dx = divX + 2 + GAP;
       segs.push(detailsSeg(st, dx, rightLimit(st) - dx));
@@ -181,6 +185,11 @@
     },
   };
 
+  // What the centre scene is centred on: a dedicated stage if the layout made one, else the brand.
+  function sceneAnchor(segs) {
+    return segs.find((s) => s.type === 'scene') || segs.find((s) => s.type === 'word') || segs.find((s) => s.type === 'logo');
+  }
+
   function layout(st) {
     const segs = (LAYOUTS[st.layout] || LAYOUTS.classic)(st);
     const notes = [];
@@ -199,7 +208,7 @@
     let sceneryX = null;
     if (scenery === 'center') {
       // Centred behind the brand: the wordmark, or the logo when there is no wordmark.
-      const anchor = segs.find((s) => s.type === 'word') || segs.find((s) => s.type === 'logo');
+      const anchor = sceneAnchor(segs);
       sceneryX = r2(Math.max(0, Math.min(W - CENTER_W, anchor.x + anchor.w / 2 - CENTER_W * CENTER_FOCUS)));
     }
     return { segs, notes, scenery, sceneryX };
@@ -301,7 +310,7 @@
     const spacer = (w) => w > 0 && cells.push(`<td width="${w}" style="width:${w}px;font-size:0;line-height:0;">&nbsp;</td>`);
     let cursor = 0;
     // Centre scenery rides on the brand cell it is centred on.
-    const anchor = model.scenery === 'center' ? (model.segs.find((s) => s.type === 'word') || model.segs.find((s) => s.type === 'logo')) : null;
+    const anchor = model.scenery === 'center' ? sceneAnchor(model.segs) : null;
     const cellBg = (s) => s === anchor
       ? ` background="${esc(base)}scenery-center.png" height="${H}"` : '';
     const cellBgCss = (s) => s === anchor
@@ -312,6 +321,8 @@
       const w = Math.round(s.w);
       if (s.type === 'logo') {
         cells.push(`<td width="${w}" valign="middle"${cellBg(s)} style="width:${w}px;line-height:0;${cellBgCss(s)}"><img src="${esc(base)}logo.png" width="${w}" height="${w}" alt="SwiftServers" style="display:block;width:${w}px;height:${w}px;border:0;outline:none;text-decoration:none;"></td>`);
+      } else if (s.type === 'scene') {
+        cells.push(`<td width="${w}"${cellBg(s)} style="width:${w}px;${cellBgCss(s)}font-size:0;line-height:0;">&nbsp;</td>`);
       } else if (s.type === 'word') {
         cells.push(`<td width="${w}" valign="middle"${cellBg(s)} style="width:${w}px;${cellBgCss(s)}white-space:nowrap;font-family:${FONT};font-size:${s.size}px;line-height:${s.size}px;font-weight:bold;color:${BRAND.white};">Swift<span style="color:${BRAND.mint};">Servers</span></td>`);
       } else if (s.type === 'divider') {

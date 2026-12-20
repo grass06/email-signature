@@ -57,6 +57,15 @@
     check('centre scenery renders behind the brand, not at the edge', cmax > 25 && cright <= 13, 'centre ' + cmax + ', right edge ' + cright);
     const ch = SS.toHTML(ctr, cm);
     check('centre scenery HTML puts the scene on the wordmark cell only', ch.includes('scenery-center.png') && !ch.includes('scenery-bg') && /<td width="\d+" valign="middle" background="[^"]+scenery-center\.png" height="80" style="[^"]*">Swift/.test(ch));
+    const cpc = st({ layout: 'compact', scenerySide: 'center' }); const cpm = SS.layout(cpc);
+    const cdiv = cpm.segs.find((s) => s.type === 'divider'), cdet = cpm.segs.find((s) => s.type === 'details'), stage = cpm.segs.find((s) => s.type === 'scene');
+    check('compact + behind brand centres the bar', cdiv.x + 1 === 260, 'bar centre ' + (cdiv.x + 1));
+    check('compact + behind brand moves the details right of the bar', cdet.x === cdiv.x + 2 + 16 && cdet.x + cdet.w === 506, cdet.x + '..' + (cdet.x + cdet.w));
+    check('compact + behind brand keeps the logo in place', cpm.segs.find((s) => s.type === 'logo').x === 14);
+    check('compact + behind brand centres the peaks in the space before the bar', stage && Math.abs(cpm.sceneryX + SS.CENTER_W * SS.CENTER_FOCUS - (stage.x + stage.w / 2)) < 0.01, stage && (stage.x + '..' + (stage.x + stage.w)));
+    check('compact + behind brand HTML stages the scene in its own cell', /<td width="\d+" background="[^"]+scenery-center\.png" height="80" style="[^"]*">&nbsp;<\/td>/.test(SS.toHTML(cpc, cpm)));
+    const cpOff = st({ layout: 'compact', scenerySide: 'right' });
+    check('compact with mountains elsewhere keeps the bar beside the logo', SS.layout(cpOff).segs.find((s) => s.type === 'divider').x === 14 + 56 + 16);
     check('left scenery HTML uses the mirrored background', SS.toHTML(left, lm).includes('scenery-bg-left.png'));
     check('scenery is drawn before (under) the text', svgDef.indexOf('data:image/png') < svgDef.indexOf('<text'));
     check('scenery toggle removes it', !SS.toSVG(plain, SS.layout(plain)).includes('data:image/png'));
@@ -166,7 +175,7 @@
 
     document.getElementById('out').textContent = JSON.stringify({
       results, html: h,
-      files: { 'assets/scenery-bg.png': await bgPng('right'), 'assets/scenery-bg-left.png': await bgPng('left'), 'assets/scenery-center.png': await (async () => { const cv = document.createElement('canvas'); cv.width = Math.round(SS.CENTER_W); cv.height = 80; const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SS.sceneryCenterSVG()); await im.decode(); cv.getContext('2d').drawImage(im, 0, 0); return cv.toDataURL('image/png'); })(), 'tests/out/center@2x.png': (await SS.toCanvas(ctr, cm, 2)).toDataURL('image/png'), 'assets/logo.png': lc.toDataURL('image/png'), 'assets/envelope.png': ec.toDataURL('image/png'),
+      files: { 'assets/scenery-bg.png': await bgPng('right'), 'assets/scenery-bg-left.png': await bgPng('left'), 'assets/scenery-center.png': await (async () => { const cv = document.createElement('canvas'); cv.width = Math.round(SS.CENTER_W); cv.height = 80; const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SS.sceneryCenterSVG()); await im.decode(); cv.getContext('2d').drawImage(im, 0, 0); return cv.toDataURL('image/png'); })(), 'tests/out/center@2x.png': (await SS.toCanvas(ctr, cm, 2)).toDataURL('image/png'), 'tests/out/compact-center@2x.png': (await SS.toCanvas(cpc, cpm, 2)).toDataURL('image/png'), 'assets/logo.png': lc.toDataURL('image/png'), 'assets/envelope.png': ec.toDataURL('image/png'),
         'tests/out/default.png': defPng, 'tests/out/default@2x.png': def2x, 'tests/out/long@2x.png': longPng,
         'tests/out/compact@2x.png': variants.compact, 'tests/out/reversed@2x.png': variants.reversed, 'tests/out/left@2x.png': (await SS.toCanvas(left, lm, 2)).toDataURL('image/png'), 'tests/out/left-reversed@2x.png': await (async () => { const s = st({ layout: 'reversed', scenerySide: 'left' }); return (await SS.toCanvas(s, SS.layout(s), 2)).toDataURL('image/png'); })() },
     });
