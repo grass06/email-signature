@@ -37,11 +37,19 @@
     // scenery
     const svgDef = SS.toSVG(def, m);
     check('default shows the mountain scenery', svgDef.includes(SS.SCENERY.uri.slice(0, 60)));
-    check('scenery is drawn full height at the right edge', new RegExp('<image x="' + (520 - SS.SCENE_W) + '" y="0" width="' + SS.SCENE_W + '" height="80"').test(svgDef));
+    check('scenery is drawn full height at the right edge', svgDef.includes('<g transform="translate(' + (520 - SS.SCENE_W) + ' 0)"><image x="0" y="0" width="' + SS.SCENE_W + '" height="80"'));
+    const left = st({ scenerySide: 'left' }); const lm = SS.layout(left); const lsvg = SS.toSVG(left, lm);
+    check('left scenery is mirrored at the left edge', lsvg.includes('<g transform="matrix(-1 0 0 1 ' + SS.SCENE_W + ' 0)">'));
+    check('left scenery pushes content clear of the mountains', Math.min(...lm.segs.map((s) => s.x)) >= SS.SCENE_CLEAR, lm.segs.map((s) => s.type + '@' + s.x).join(' '));
+    const lc0 = await SS.toCanvas(left, lm, 1); let lmax = 0, rmax = 0;
+    for (let x = 0; x < 16; x++) for (let y = 30; y < 70; y++) { lmax = Math.max(lmax, ...Array.from(lc0.getContext('2d').getImageData(x, y, 1, 1).data).slice(0, 3)); rmax = Math.max(rmax, ...Array.from(lc0.getContext('2d').getImageData(504 + x, y, 1, 1).data).slice(0, 3)); }
+    check('left scenery renders on the left and not the right', lmax > 40 && rmax <= 13, 'left ' + lmax + ', right ' + rmax);
+    check('left scenery HTML uses the mirrored background', SS.toHTML(left, lm).includes('scenery-bg-left.png'));
     check('scenery is drawn before (under) the text', svgDef.indexOf('data:image/png') < svgDef.indexOf('<text'));
     check('scenery toggle removes it', !SS.toSVG(plain, SS.layout(plain)).includes('data:image/png'));
     const rev = st({ layout: 'reversed' });
-    check('reversed layout skips scenery (logo is on the right)', !SS.toSVG(rev, SS.layout(rev)).includes('data:image/png'));
+    const rm = SS.layout(rev); const rlogo = rm.segs.find((s) => s.type === 'logo');
+    check('reversed layout keeps scenery with the logo clear of it', SS.toSVG(rev, rm).includes('data:image/png') && rlogo.x + rlogo.w <= 520 - SS.SCENE_CLEAR, 'logo ends at ' + (rlogo.x + rlogo.w));
     check('compact layout keeps scenery', SS.toSVG(st({ layout: 'compact' }), SS.layout(st({ layout: 'compact' }))).includes('data:image/png'));
     let sceneMax = 0; for (let x = 504; x < 520; x++) for (let y = 30; y < 70; y++) sceneMax = Math.max(sceneMax, ...Array.from(c.getContext('2d').getImageData(x, y, 1, 1).data).slice(0, 3));
     check('scenery pixels actually render in the PNG', sceneMax > 40, 'max channel ' + sceneMax);
@@ -79,18 +87,20 @@
     ];
     let worst = '';
     let allIn = true;
-    for (const lo of longs) for (const layout of ['classic', 'compact', 'reversed']) for (const showLogo of [true, false]) for (const logoSize of [32, 56, 68]) for (const scenery of [true, false]) {
-      const s = st(Object.assign({ layout, showLogo, logoSize, scenery }, lo));
+    for (const lo of longs) for (const layout of ['classic', 'compact', 'reversed']) for (const showLogo of [true, false]) for (const logoSize of [32, 56, 68]) for (const scenery of [true, false]) for (const scenerySide of ['left', 'right']) {
+      const s = st(Object.assign({ layout, showLogo, logoSize, scenery, scenerySide }, lo));
       const mm = SS.layout(s);
       const det = mm.segs.find((x) => x.type === 'details');
       const div = mm.segs.find((x) => x.type === 'divider');
       for (const l of det.lines) {
         const right = l.textX + l.width;
-        const limit = layout === 'reversed' ? div.x - 15.5 : (scenery ? 440.5 : 520 - 13.5);
-        if (right > limit || l.textX < 0) { allIn = false; worst = `${layout}/${showLogo}/${logoSize}/${scenery} ${l.key} ends at ${right.toFixed(1)} > ${limit}`; }
+        const limit = layout === 'reversed' ? div.x - 15.5 : (scenery && scenerySide === 'right' ? 440.5 : 520 - 13.5);
+        const minX = scenery && scenerySide === 'left' ? 79.5 : 13.5;
+        if (right > limit || l.textX < minX) { allIn = false; worst = `${layout}/${showLogo}/${logoSize}/${scenery}/${scenerySide} ${l.key} ends at ${right.toFixed(1)} > ${limit}`; }
       }
-      for (const sg of mm.segs) if (sg.x < 0 || sg.x + sg.w > 520.5) { allIn = false; worst = `${layout} seg ${sg.type} out of bounds`; }
-      if (layout === 'compact' && lo === longs[0] && showLogo && logoSize === 56 && !scenery) {
+      const lo0 = scenery && scenerySide === 'left' ? 79.5 : 13.5, hi0 = scenery && scenerySide === 'right' ? 440.5 : 506.5;
+      for (const sg of mm.segs) if (sg.x < lo0 || sg.x + sg.w > hi0) { allIn = false; worst = `${layout} seg ${sg.type} out of bounds`; }
+      if (layout === 'compact' && lo === longs[0] && showLogo && logoSize === 56 && !scenery && scenerySide === 'right') {
         check('compact layout fits the long email without truncating', !det.lines.find((l) => l.key === 'email').truncated);
       }
     }
@@ -126,10 +136,8 @@
     ei.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="20" viewBox="0 0 14 10"><rect width="14" height="10" rx="2" fill="#4dcda4"/><path d="M1.6 2 L7 6 L12.4 2" fill="none" stroke="#0d0d0d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>');
     await ei.decode();
     ec.getContext('2d').drawImage(ei, 0, 0);
-    const sb = document.createElement('canvas'); sb.width = 520; sb.height = 80;
-    const sbi = new Image();
-    sbi.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="520" height="80"><rect width="520" height="80" fill="#0d0d0d"/><image x="' + (520 - SS.SCENE_W) + '" y="0" width="' + SS.SCENE_W + '" height="80" href="' + SS.SCENERY.uri + '"/></svg>');
-    await sbi.decode(); sb.getContext('2d').drawImage(sbi, 0, 0);
+    const bgPng = async (side) => { const cv = document.createElement('canvas'); cv.width = 520; cv.height = 80; const im = new Image();
+      im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SS.sceneryBackgroundSVG(side)); await im.decode(); cv.getContext('2d').drawImage(im, 0, 0); return cv.toDataURL('image/png'); };
     const defPng = (await SS.toCanvas(def, m, 1)).toDataURL('image/png');
     const def2x = (await SS.toCanvas(def, m, 2)).toDataURL('image/png');
     const longS = st({ email: 'firstname.lastname.operations@infrastructure.swiftservers.org', name: 'Maximilian Featherstonehaugh' });
@@ -139,9 +147,9 @@
 
     document.getElementById('out').textContent = JSON.stringify({
       results, html: h,
-      files: { 'assets/scenery-bg.png': sb.toDataURL('image/png'), 'assets/logo.png': lc.toDataURL('image/png'), 'assets/envelope.png': ec.toDataURL('image/png'),
+      files: { 'assets/scenery-bg.png': await bgPng('right'), 'assets/scenery-bg-left.png': await bgPng('left'), 'assets/logo.png': lc.toDataURL('image/png'), 'assets/envelope.png': ec.toDataURL('image/png'),
         'tests/out/default.png': defPng, 'tests/out/default@2x.png': def2x, 'tests/out/long@2x.png': longPng,
-        'tests/out/compact@2x.png': variants.compact, 'tests/out/reversed@2x.png': variants.reversed },
+        'tests/out/compact@2x.png': variants.compact, 'tests/out/reversed@2x.png': variants.reversed, 'tests/out/left@2x.png': (await SS.toCanvas(left, lm, 2)).toDataURL('image/png'), 'tests/out/left-reversed@2x.png': await (async () => { const s = st({ layout: 'reversed', scenerySide: 'left' }); return (await SS.toCanvas(s, SS.layout(s), 2)).toDataURL('image/png'); })() },
     });
   } catch (e) {
     document.getElementById('out').textContent = JSON.stringify({ results, error: String(e && e.stack || e) });

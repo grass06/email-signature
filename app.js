@@ -32,6 +32,7 @@
       if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
     });
     document.querySelectorAll('input[name=layout]').forEach((r) => { r.checked = r.value === state.layout; });
+    document.querySelectorAll('input[name=scenerySide]').forEach((r) => { r.checked = r.value === state.scenerySide; });
   }
   fields.forEach((el) => {
     el.addEventListener('input', () => {
@@ -41,6 +42,7 @@
     });
   });
   document.querySelectorAll('input[name=layout]').forEach((r) => r.addEventListener('change', () => { state.layout = r.value; render(); }));
+  document.querySelectorAll('input[name=scenerySide]').forEach((r) => r.addEventListener('change', () => { state.scenerySide = r.value; render(); }));
   document.querySelectorAll('input[name=backdrop]').forEach((r) => r.addEventListener('change', () => { $('stage').dataset.backdrop = r.value; }));
 
   $('reset').addEventListener('click', () => {
@@ -64,6 +66,7 @@
     $('html-out').value = html;
     $('size-out').textContent = state.logoSize + ' px';
     $('size-field').classList.toggle('disabled', !state.showLogo);
+    $('side-field').classList.toggle('disabled', !state.scenery);
     $('layout-hint').textContent = LAYOUT_HINTS[state.layout] || '';
     $('notes').innerHTML = '';
     for (const n of model.notes) {
