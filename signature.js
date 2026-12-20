@@ -17,6 +17,11 @@
   const LOGO_SVG = global.SS_LOGO_SVG;
   const LOGO_URI = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(LOGO_SVG)));
 
+  // Pixel-art mountain scene, anchored to the right edge at full signature height.
+  const SCENERY = global.SS_SCENERY;
+  const SCENE_W = Math.round((H * SCENERY.width / SCENERY.height) * 100) / 100;
+  const SCENE_CLEAR = 80; // text stops this far from the right edge so the peaks stay clear
+
   const DEFAULTS = Object.freeze({
     name: 'grass06',
     title: 'Founder & CEO',
@@ -25,11 +30,16 @@
     showLogo: true,
     logoSize: 56,
     rounded: true,
+    scenery: true,
     assetBase: 'https://raw.githubusercontent.com/grass06/email-signature/main/assets/',
   });
 
   // ---- text measurement ---------------------------------------------------
   const mctx = document.createElement('canvas').getContext('2d');
+  // Scenery sits on the right, so it is skipped where the brand occupies that side.
+  function sceneryOn(st) { return !!st.scenery && st.layout !== 'reversed'; }
+  function rightLimit(st) { return W - (sceneryOn(st) ? SCENE_CLEAR : PAD); }
+
   function textWidth(text, size, weight) {
     mctx.font = `${weight} ${size}px ${FONT}`;
     return mctx.measureText(text).width;
@@ -116,7 +126,7 @@
     classic(st) {
       const ls = st.showLogo ? st.logoSize : 0;
       const need = naturalDetailsWidth(st);
-      const fixed = PAD + (ls ? ls + LOGO_GAP : 0) + GAP * 2 + 2 + PAD;
+      const fixed = PAD + (ls ? ls + LOGO_GAP : 0) + GAP * 2 + 2 + (W - rightLimit(st));
       const word = wordSeg(PAD + (ls ? ls + LOGO_GAP : 0), pickWordSize(fixed, need));
       const segs = [];
       if (ls) segs.push({ type: 'logo', x: PAD, w: ls });
@@ -124,7 +134,7 @@
       const divX = word.x + word.w + GAP;
       segs.push({ type: 'divider', x: divX, w: 2 });
       const dx = divX + 2 + GAP;
-      segs.push(detailsSeg(st, dx, W - PAD - dx));
+      segs.push(detailsSeg(st, dx, rightLimit(st) - dx));
       return segs;
     },
     // Logo icon only | details  (most room for long names and addresses)
@@ -142,7 +152,7 @@
       const divX = x + GAP;
       segs.push({ type: 'divider', x: divX, w: 2 });
       const dx = divX + 2 + GAP;
-      segs.push(detailsSeg(st, dx, W - PAD - dx));
+      segs.push(detailsSeg(st, dx, rightLimit(st) - dx));
       return segs;
     },
     // Details | wordmark + logo  (brand anchored on the right)
@@ -166,10 +176,16 @@
     const details = segs.find((s) => s.type === 'details');
     for (const l of details.lines) {
       const label = { name: 'Name', title: 'Job title', email: 'Email' }[l.key];
-      if (l.truncated) notes.push({ level: 'warn', text: `${label} is too long and was shortened with “…”.` + (st.layout !== 'compact' ? ' The Compact layout gives it more room.' : '') });
+      if (l.truncated) {
+        const tips = [];
+        if (st.layout !== 'compact') tips.push('the Compact layout');
+        if (sceneryOn(st)) tips.push('turning off the mountain scenery');
+        notes.push({ level: 'warn', text: `${label} is too long and was shortened with “…”.` + (tips.length ? ` Try ${tips.join(' or ')} for more room.` : '') });
+      }
       else if (l.shrunk) notes.push({ level: 'info', text: `${label} text was scaled down slightly to fit.` });
     }
-    return { segs, notes };
+    if (st.scenery && st.layout === 'reversed') notes.push({ level: 'info', text: 'Mountain scenery is hidden in the Reversed layout because the logo sits on the right.' });
+    return { segs, notes, scenery: sceneryOn(st) };
   }
 
   // ---- SVG ------------------------------------------------------------------
@@ -189,6 +205,10 @@
       `<svg xmlns="http://www.w3.org/2000/svg" width="${W * scale}" height="${H * scale}" viewBox="0 0 ${W} ${H}" role="img" aria-label="SwiftServers email signature">`,
       `<rect width="${W}" height="${H}" rx="${st.rounded ? 8 : 0}" fill="${BRAND.bg}"/>`,
     ];
+    if (model.scenery) {
+      out.push(`<defs><clipPath id="ss-sig-clip"><rect width="${W}" height="${H}" rx="${st.rounded ? 8 : 0}"/></clipPath></defs>`,
+        `<image x="${r2(W - SCENE_W)}" y="0" width="${SCENE_W}" height="${H}" preserveAspectRatio="xMaxYMid meet" clip-path="url(#ss-sig-clip)" href="${SCENERY.uri}"/>`);
+    }
     for (const s of model.segs) {
       if (s.type === 'logo') {
         out.push(`<image x="${s.x}" y="${r2((H - s.w) / 2)}" width="${s.w}" height="${s.w}" preserveAspectRatio="xMidYMid meet" href="${LOGO_URI}"/>`);
@@ -254,8 +274,11 @@
       cursor = x + w;
     }
     spacer(W - cursor);
-    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${W}" height="${H}" bgcolor="${BRAND.bg}" style="width:${W}px;height:${H}px;background-color:${BRAND.bg};border-collapse:separate;border-radius:${st.rounded ? 8 : 0}px;mso-table-lspace:0pt;mso-table-rspace:0pt;"><tr>${cells.join('')}</tr></table>`;
+    // Scenery rides on a 520x80 background image; clients without background-image support show plain charcoal.
+    const bgImg = model.scenery ? ` background="${esc(base)}scenery-bg.png"` : '';
+    const bgCss = model.scenery ? `background-image:url('${esc(base)}scenery-bg.png');background-repeat:no-repeat;background-position:0 0;` : '';
+    return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${W}" height="${H}" bgcolor="${BRAND.bg}"${bgImg} style="width:${W}px;height:${H}px;background-color:${BRAND.bg};${bgCss}border-collapse:separate;border-radius:${st.rounded ? 8 : 0}px;mso-table-lspace:0pt;mso-table-rspace:0pt;"><tr>${cells.join('')}</tr></table>`;
   }
 
-  global.SwiftSignature = { W, H, BRAND, DEFAULTS, LOGO_SVG, LOGO_URI, layout, toSVG, toCanvas, toPNG, toHTML };
+  global.SwiftSignature = { W, H, BRAND, SCENE_W, SCENERY, DEFAULTS, LOGO_SVG, LOGO_URI, layout, toSVG, toCanvas, toPNG, toHTML };
 })(window);

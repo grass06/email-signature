@@ -56,6 +56,10 @@
         <input id="f-size" data-key="logoSize" type="range" min="32" max="68" step="1">
       </div>
       <div class="field row">
+        <span class="label" id="scenery-lbl">Mountain scenery</span>
+        <label class="switch"><input id="f-scenery" data-key="scenery" type="checkbox" aria-labelledby="scenery-lbl"><span></span></label>
+      </div>
+      <div class="field row">
         <span class="label" id="round-lbl">Rounded corners</span>
         <label class="switch"><input id="f-round" data-key="rounded" type="checkbox" aria-labelledby="round-lbl"><span></span></label>
       </div>
@@ -65,7 +69,7 @@
         <div class="field">
           <label for="f-base">Asset base URL</label>
           <input id="f-base" data-key="assetBase" type="url" spellcheck="false">
-          <p class="hint">Email clients can't show embedded SVGs, so the HTML signature loads <code>logo.png</code> and <code>envelope.png</code> from this address. The default points at the hosted copies of the original logo.</p>
+          <p class="hint">Email clients can't show embedded SVGs, so the HTML signature loads <code>logo.png</code>, <code>envelope.png</code> and <code>scenery-bg.png</code> from this address. The default points at the hosted copies of the original logo.</p>
         </div>
       </details>
     </section>
@@ -121,6 +125,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="assets/logo-data.js"></script>
+  <script src="assets/scenery-data.js"></script>
   <script src="signature.js"></script>
   <script src="app.js"></script>
 </body>
