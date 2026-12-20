@@ -12,7 +12,11 @@
   function load() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-      if (saved && typeof saved === 'object') return Object.assign({}, SS.DEFAULTS, saved);
+      if (saved && typeof saved === 'object') {
+        // Earlier versions defaulted to raw.githubusercontent.com; move those to the Pages host.
+        if (saved.assetBase === 'https://raw.githubusercontent.com/grass06/email-signature/main/assets/') delete saved.assetBase;
+        return Object.assign({}, SS.DEFAULTS, saved);
+      }
     } catch (e) { /* storage unavailable */ }
     return Object.assign({}, SS.DEFAULTS);
   }

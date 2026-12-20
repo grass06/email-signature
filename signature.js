@@ -31,7 +31,7 @@
     logoSize: 56,
     rounded: true,
     scenery: true,
-    assetBase: 'https://raw.githubusercontent.com/grass06/email-signature/main/assets/',
+    assetBase: 'https://grass06.github.io/email-signature/assets/',
   });
 
   // ---- text measurement ---------------------------------------------------
