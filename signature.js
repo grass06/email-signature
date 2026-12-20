@@ -37,7 +37,8 @@
 
   // ---- text measurement ---------------------------------------------------
   const mctx = document.createElement('canvas').getContext('2d');
-  // Content area: the scenery side gets SCENE_CLEAR of room instead of the normal padding.
+  // Text area: on the scenery side, name/title/email keep SCENE_CLEAR away from the edge.
+  // The logo and wordmark never move; the mountains simply sit behind them.
   function sceneryOn(st) { return !!st.scenery; }
   function sceneSide(st) { return st.scenerySide === 'left' ? 'left' : 'right'; }
   function leftLimit(st) { return sceneryOn(st) && sceneSide(st) === 'left' ? SCENE_CLEAR : PAD; }
@@ -129,7 +130,7 @@
     classic(st) {
       const ls = st.showLogo ? st.logoSize : 0;
       const need = naturalDetailsWidth(st);
-      const L0 = leftLimit(st);
+      const L0 = PAD;
       const fixed = L0 + (ls ? ls + LOGO_GAP : 0) + GAP * 2 + 2 + (W - rightLimit(st));
       const word = wordSeg(L0 + (ls ? ls + LOGO_GAP : 0), pickWordSize(fixed, need));
       const segs = [];
@@ -144,7 +145,7 @@
     // Logo icon only | details  (most room for long names and addresses)
     compact(st) {
       const segs = [];
-      let x = leftLimit(st);
+      let x = PAD;
       if (st.showLogo) {
         segs.push({ type: 'logo', x, w: st.logoSize });
         x += st.logoSize;
@@ -163,7 +164,7 @@
     reversed(st) {
       const ls = st.showLogo ? st.logoSize : 0;
       const need = naturalDetailsWidth(st);
-      const L0 = leftLimit(st), R0 = rightLimit(st);
+      const L0 = leftLimit(st), R0 = W - PAD;
       const fixed = L0 + GAP * 2 + 2 + (ls ? LOGO_GAP + ls : 0) + (W - R0);
       const ws = pickWordSize(fixed, need);
       const wordW = Math.ceil(textWidth('SwiftServers', ws, 700));

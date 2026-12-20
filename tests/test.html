@@ -40,7 +40,9 @@
     check('scenery is drawn full height at the right edge', svgDef.includes('<g transform="translate(' + (520 - SS.SCENE_W) + ' 0)"><image x="0" y="0" width="' + SS.SCENE_W + '" height="80"'));
     const left = st({ scenerySide: 'left' }); const lm = SS.layout(left); const lsvg = SS.toSVG(left, lm);
     check('left scenery is mirrored at the left edge', lsvg.includes('<g transform="matrix(-1 0 0 1 ' + SS.SCENE_W + ' 0)">'));
-    check('left scenery pushes content clear of the mountains', Math.min(...lm.segs.map((s) => s.x)) >= SS.SCENE_CLEAR, lm.segs.map((s) => s.type + '@' + s.x).join(' '));
+    check('left scenery leaves the layout (and logo) exactly where it was', JSON.stringify(lm.segs) === JSON.stringify(SS.layout(st({ scenery: false })).segs), lm.segs.map((s) => s.type + '@' + s.x).join(' '));
+    const lr = st({ layout: 'reversed', scenerySide: 'left' }); const lrm = SS.layout(lr);
+    check('left scenery in Reversed keeps the text clear of the peaks', lrm.segs.find((s) => s.type === 'details').x >= SS.SCENE_CLEAR);
     const lc0 = await SS.toCanvas(left, lm, 1); let lmax = 0, rmax = 0;
     for (let x = 0; x < 16; x++) for (let y = 30; y < 70; y++) { lmax = Math.max(lmax, ...Array.from(lc0.getContext('2d').getImageData(x, y, 1, 1).data).slice(0, 3)); rmax = Math.max(rmax, ...Array.from(lc0.getContext('2d').getImageData(504 + x, y, 1, 1).data).slice(0, 3)); }
     check('left scenery renders on the left and not the right', lmax > 40 && rmax <= 13, 'left ' + lmax + ', right ' + rmax);
@@ -49,7 +51,13 @@
     check('scenery toggle removes it', !SS.toSVG(plain, SS.layout(plain)).includes('data:image/png'));
     const rev = st({ layout: 'reversed' });
     const rm = SS.layout(rev); const rlogo = rm.segs.find((s) => s.type === 'logo');
-    check('reversed layout keeps scenery with the logo clear of it', SS.toSVG(rev, rm).includes('data:image/png') && rlogo.x + rlogo.w <= 520 - SS.SCENE_CLEAR, 'logo ends at ' + (rlogo.x + rlogo.w));
+    check('reversed layout keeps scenery and the logo stays at the edge', SS.toSVG(rev, rm).includes('data:image/png') && rlogo.x + rlogo.w === 506, 'logo ends at ' + (rlogo.x + rlogo.w));
+    const revPlain = st({ layout: 'reversed', scenery: false });
+    check('scenery never moves the logo in any layout', ['classic', 'compact', 'reversed'].every((layout) => ['left', 'right'].every((side) => {
+      const a = SS.layout(st({ layout, scenerySide: side })).segs.find((s) => s.type === 'logo');
+      const b = SS.layout(st({ layout, scenery: false })).segs.find((s) => s.type === 'logo');
+      return a.x === b.x && a.w === b.w;
+    })));
     check('compact layout keeps scenery', SS.toSVG(st({ layout: 'compact' }), SS.layout(st({ layout: 'compact' }))).includes('data:image/png'));
     let sceneMax = 0; for (let x = 504; x < 520; x++) for (let y = 30; y < 70; y++) sceneMax = Math.max(sceneMax, ...Array.from(c.getContext('2d').getImageData(x, y, 1, 1).data).slice(0, 3));
     check('scenery pixels actually render in the PNG', sceneMax > 40, 'max channel ' + sceneMax);
@@ -95,10 +103,10 @@
       for (const l of det.lines) {
         const right = l.textX + l.width;
         const limit = layout === 'reversed' ? div.x - 15.5 : (scenery && scenerySide === 'right' ? 440.5 : 520 - 13.5);
-        const minX = scenery && scenerySide === 'left' ? 79.5 : 13.5;
+        const minX = scenery && scenerySide === 'left' && layout === 'reversed' ? 79.5 : 13.5;
         if (right > limit || l.textX < minX) { allIn = false; worst = `${layout}/${showLogo}/${logoSize}/${scenery}/${scenerySide} ${l.key} ends at ${right.toFixed(1)} > ${limit}`; }
       }
-      const lo0 = scenery && scenerySide === 'left' ? 79.5 : 13.5, hi0 = scenery && scenerySide === 'right' ? 440.5 : 506.5;
+      const lo0 = 13.5, hi0 = 506.5;
       for (const sg of mm.segs) if (sg.x < lo0 || sg.x + sg.w > hi0) { allIn = false; worst = `${layout} seg ${sg.type} out of bounds`; }
       if (layout === 'compact' && lo === longs[0] && showLogo && logoSize === 56 && !scenery && scenerySide === 'right') {
         check('compact layout fits the long email without truncating', !det.lines.find((l) => l.key === 'email').truncated);
