@@ -169,3 +169,4 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+.hint a { color: var(--mint); }
