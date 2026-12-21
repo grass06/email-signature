@@ -324,20 +324,25 @@
     let cursor = 0;
     // Centre scenery rides on the brand cell it is centred on.
     const anchor = model.scenery === 'center' ? sceneAnchor(model.segs) : null;
+    let sceneOffset = 0;
     const cellBg = (s) => s === anchor
       ? ` background="${esc(base)}scenery-center.png" height="${H}"` : '';
     const cellBgCss = (s) => s === anchor
-      ? `height:${H}px;background-image:url('${esc(base)}scenery-center.png');background-repeat:no-repeat;background-position:center center;` : '';
+      ? `height:${H}px;background-image:url('${esc(base)}scenery-center.png');background-repeat:no-repeat;background-position:${sceneOffset}px 0;` : '';
     for (const s of model.segs) {
       const x = Math.round(s.x);
-      spacer(x - cursor);
       const w = Math.round(s.w);
+      // The wordmark cell absorbs the gap before it as padding, giving the centre scene room to
+      // start left of the text exactly where the PNG draws it.
+      const pad = s === anchor && s.type === 'word' ? x - cursor : 0;
+      if (s === anchor) sceneOffset = Math.round(model.sceneryX) - (x - pad);
+      if (!pad) spacer(x - cursor);
       if (s.type === 'logo') {
         cells.push(`<td width="${w}" valign="middle"${cellBg(s)} style="width:${w}px;line-height:0;${cellBgCss(s)}"><a href="${SITE.url}" target="_blank" style="text-decoration:none;"><img src="${esc(base)}logo.png" width="${w}" height="${w}" alt="SwiftServers" style="display:block;width:${w}px;height:${w}px;border:0;outline:none;text-decoration:none;"></a></td>`);
       } else if (s.type === 'scene') {
         cells.push(`<td width="${w}"${cellBg(s)} style="width:${w}px;${cellBgCss(s)}font-size:0;line-height:0;">&nbsp;</td>`);
       } else if (s.type === 'word') {
-        cells.push(`<td width="${w}" valign="middle"${cellBg(s)} style="width:${w}px;${cellBgCss(s)}white-space:nowrap;font-family:${FONT};font-size:${s.size}px;line-height:${s.size}px;font-weight:bold;color:${BRAND.white};"><a href="${SITE.url}" target="_blank" style="color:${BRAND.white};text-decoration:none;">Swift<span style="color:${BRAND.mint};">Servers</span></a></td>`);
+        cells.push(`<td width="${w + pad}" valign="middle"${cellBg(s)} style="width:${w}px;${pad ? `padding:0 0 0 ${pad}px;` : ''}${cellBgCss(s)}white-space:nowrap;font-family:${FONT};font-size:${s.size}px;line-height:${s.size}px;font-weight:bold;color:${BRAND.white};"><a href="${SITE.url}" target="_blank" style="color:${BRAND.white};text-decoration:none;">Swift<span style="color:${BRAND.mint};">Servers</span></a></td>`);
       } else if (s.type === 'divider') {
         cells.push(`<td width="2" valign="middle" style="width:2px;font-size:0;line-height:0;"><img src="${esc(base)}divider.png" width="2" height="52" alt="" style="display:block;width:2px;height:52px;border:0;"></td>`);
       } else if (s.type === 'details') {
