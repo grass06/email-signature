@@ -36,6 +36,10 @@
         <label for="f-email">Email address</label>
         <input id="f-email" data-key="email" type="email" maxlength="120" autocomplete="email" spellcheck="false">
       </div>
+      <div class="field row">
+        <span class="label" id="site-lbl">Show swiftservers.org link</span>
+        <label class="switch"><input id="f-site" data-key="showWebsite" type="checkbox" aria-labelledby="site-lbl"><span></span></label>
+      </div>
 
       <fieldset class="field">
         <legend>Layout</legend>
@@ -77,7 +81,7 @@
         <div class="field">
           <label for="f-base">Asset base URL</label>
           <input id="f-base" data-key="assetBase" type="url" spellcheck="false">
-          <p class="hint">Email clients can't show embedded SVGs, so the HTML signature loads <code>logo.png</code>, <code>envelope.png</code> and <code>scenery-bg.png</code> from this address. This is a <em>folder</em> address, so opening it directly shows nothing; the files inside it are what the signature uses, e.g. <a href="https://grass06.github.io/email-signature/assets/logo.png" target="_blank" rel="noopener">logo.png</a>.</p>
+          <p class="hint">Email clients can't show embedded SVGs, so the HTML signature loads <code>logo.png</code>, <code>envelope.png</code>, <code>globe.png</code> and the mountain images from this address. This is a <em>folder</em> address, so opening it directly shows nothing; the files inside it are what the signature uses, e.g. <a href="https://grass06.github.io/email-signature/assets/logo.png" target="_blank" rel="noopener">logo.png</a>.</p>
         </div>
       </details>
     </section>
@@ -134,7 +138,7 @@
 
   <script src="assets/logo-data.js?v=4b95d70e66"></script>
   <script src="assets/scenery-data.js?v=1c09caa2a7"></script>
-  <script src="signature.js?v=327beca57b"></script>
+  <script src="signature.js?v=37f9e1014f"></script>
   <script src="app.js?v=4848d5de73"></script>
 </body>
 </html>

@@ -13,6 +13,8 @@
   const ICON_W = 14;
   const ICON_H = 10;
   const ICON_GAP = 6;
+  const GLOBE_H = 12;
+  const SITE = { text: 'swiftservers.org', url: 'https://swiftservers.org/' };
 
   const LOGO_SVG = global.SS_LOGO_SVG;
   const LOGO_URI = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(LOGO_SVG)));
@@ -35,6 +37,7 @@
     showLogo: true,
     logoSize: 56,
     rounded: true,
+    showWebsite: true,
     scenery: true,
     scenerySide: 'right',
     assetBase: 'https://grass06.github.io/email-signature/assets/',
@@ -70,17 +73,21 @@
     name:  { size: 17,   min: 11, weight: 700, fill: BRAND.white },
     title: { size: 11.5, min: 9,  weight: 400, fill: BRAND.grey },
     email: { size: 11.5, min: 9,  weight: 400, fill: BRAND.white },
+    website: { size: 11.5, min: 9, weight: 400, fill: BRAND.mint },
   };
+  const LINE_KEYS = ['name', 'title', 'email', 'website'];
+  const hasIcon = (key) => key === 'email' || key === 'website';
+  const lineValue = (st, key) => (key === 'website' ? (st.showWebsite ? SITE.text : '') : clean(st[key]));
 
   function clean(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
 
   function naturalDetailsWidth(st) {
     let w = 0;
-    for (const key of ['name', 'title', 'email']) {
-      const v = clean(st[key]);
+    for (const key of LINE_KEYS) {
+      const v = lineValue(st, key);
       if (!v) continue;
       const spec = LINE_SPECS[key];
-      w = Math.max(w, textWidth(v, spec.size, spec.weight) + (key === 'email' ? ICON_W + ICON_GAP : 0));
+      w = Math.max(w, textWidth(v, spec.size, spec.weight) + (hasIcon(key) ? ICON_W + ICON_GAP : 0));
     }
     return Math.ceil(w);
   }
@@ -88,25 +95,25 @@
   // Lays out name / title / email in a column of width maxW, vertically centred.
   function detailsSeg(st, x, maxW) {
     const lines = [];
-    for (const key of ['name', 'title', 'email']) {
-      const v = clean(st[key]);
+    for (const key of LINE_KEYS) {
+      const v = lineValue(st, key);
       if (!v) continue;
       const spec = LINE_SPECS[key];
-      const avail = maxW - (key === 'email' ? ICON_W + ICON_GAP : 0);
+      const avail = maxW - (hasIcon(key) ? ICON_W + ICON_GAP : 0);
       lines.push(Object.assign({ key, raw: v, weight: spec.weight, fill: spec.fill }, fitText(v, spec.size, spec.min, spec.weight, avail)));
     }
     // Box per line: cap height + descender (~0.95em). Gaps tuned to the reference.
-    const gaps = { name: 7, title: 8, email: 0 };
+    const gaps = lines.length > 3 ? { name: 4, title: 5, email: 5, website: 0 } : { name: 7, title: 8, email: 7, website: 0 };
     let total = 0;
     lines.forEach((l, i) => {
-      l.box = Math.max(l.size * 0.95, l.key === 'email' ? ICON_H : 0);
+      l.box = Math.max(l.size * 0.95, hasIcon(l.key) ? ICON_H : 0);
       total += l.box + (i < lines.length - 1 ? gaps[l.key] : 0);
     });
     let top = (H - total) / 2;
     lines.forEach((l) => {
       l.baseline = top + l.size * 0.76;
-      if (l.key === 'email') {
-        l.iconY = l.baseline - l.size * 0.36 - ICON_H / 2;
+      if (hasIcon(l.key)) {
+        l.iconY = l.baseline - l.size * 0.36 - (l.key === 'website' ? GLOBE_H : ICON_H) / 2;
         l.textX = x + ICON_W + ICON_GAP;
       } else {
         l.textX = x;
@@ -195,7 +202,7 @@
     const notes = [];
     const details = segs.find((s) => s.type === 'details');
     for (const l of details.lines) {
-      const label = { name: 'Name', title: 'Job title', email: 'Email' }[l.key];
+      const label = { name: 'Name', title: 'Job title', email: 'Email', website: 'Website' }[l.key];
       if (l.truncated) {
         const tips = [];
         if (st.layout !== 'compact') tips.push('the Compact layout');
@@ -219,6 +226,11 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
   const r2 = (n) => Math.round(n * 100) / 100;
+
+  function globeSVG(x, y) {
+    return `<g transform="translate(${r2(x)} ${r2(y)})" fill="none" stroke="${BRAND.mint}" stroke-width="1.2">` +
+      '<circle cx="7" cy="6" r="5.2"/><ellipse cx="7" cy="6" rx="2.2" ry="5.2"/><path d="M1.8 6H12.2"/></g>';
+  }
 
   function envelopeSVG(x, y) {
     return `<rect x="${r2(x)}" y="${r2(y)}" width="${ICON_W}" height="${ICON_H}" rx="2" fill="${BRAND.mint}"/>` +
@@ -278,6 +290,7 @@
       } else if (s.type === 'details') {
         for (const l of s.lines) {
           if (l.key === 'email') out.push(envelopeSVG(s.x, l.iconY));
+          if (l.key === 'website') out.push(globeSVG(s.x, l.iconY));
           out.push(`<text x="${r2(l.textX)}" y="${r2(l.baseline)}" font-family="${FONT}" font-size="${l.size}" font-weight="${l.weight}" fill="${l.fill}" xml:space="preserve">${esc(l.text)}</text>`);
         }
       }
@@ -320,17 +333,20 @@
       spacer(x - cursor);
       const w = Math.round(s.w);
       if (s.type === 'logo') {
-        cells.push(`<td width="${w}" valign="middle"${cellBg(s)} style="width:${w}px;line-height:0;${cellBgCss(s)}"><img src="${esc(base)}logo.png" width="${w}" height="${w}" alt="SwiftServers" style="display:block;width:${w}px;height:${w}px;border:0;outline:none;text-decoration:none;"></td>`);
+        cells.push(`<td width="${w}" valign="middle"${cellBg(s)} style="width:${w}px;line-height:0;${cellBgCss(s)}"><a href="${SITE.url}" target="_blank" style="text-decoration:none;"><img src="${esc(base)}logo.png" width="${w}" height="${w}" alt="SwiftServers" style="display:block;width:${w}px;height:${w}px;border:0;outline:none;text-decoration:none;"></a></td>`);
       } else if (s.type === 'scene') {
         cells.push(`<td width="${w}"${cellBg(s)} style="width:${w}px;${cellBgCss(s)}font-size:0;line-height:0;">&nbsp;</td>`);
       } else if (s.type === 'word') {
-        cells.push(`<td width="${w}" valign="middle"${cellBg(s)} style="width:${w}px;${cellBgCss(s)}white-space:nowrap;font-family:${FONT};font-size:${s.size}px;line-height:${s.size}px;font-weight:bold;color:${BRAND.white};">Swift<span style="color:${BRAND.mint};">Servers</span></td>`);
+        cells.push(`<td width="${w}" valign="middle"${cellBg(s)} style="width:${w}px;${cellBgCss(s)}white-space:nowrap;font-family:${FONT};font-size:${s.size}px;line-height:${s.size}px;font-weight:bold;color:${BRAND.white};"><a href="${SITE.url}" target="_blank" style="color:${BRAND.white};text-decoration:none;">Swift<span style="color:${BRAND.mint};">Servers</span></a></td>`);
       } else if (s.type === 'divider') {
         cells.push(`<td width="2" valign="middle" style="width:2px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="2" height="52" bgcolor="${BRAND.mint}" style="width:2px;height:52px;background-color:${BRAND.mint};font-size:0;line-height:0;">&nbsp;</td></tr></table></td>`);
       } else if (s.type === 'details') {
         const rows = s.lines.map((l, i) => {
-          const mt = i === 0 ? 0 : (s.lines[i - 1].key === 'name' ? 5 : 6);
+          const mt = i === 0 ? 0 : s.lines.length > 3 ? 2 : (s.lines[i - 1].key === 'name' ? 5 : 6);
           const common = `font-family:${FONT};font-size:${l.size}px;line-height:${Math.round(l.size * 1.2)}px;font-weight:${l.weight === 700 ? 'bold' : 'normal'};white-space:nowrap;padding-top:${mt}px;`;
+          if (l.key === 'website') {
+            return `<tr><td style="${common}color:${l.fill};"><img src="${esc(base)}globe.png" width="${ICON_W}" height="${GLOBE_H}" alt="" style="display:inline-block;width:${ICON_W}px;height:${GLOBE_H}px;border:0;vertical-align:middle;margin-right:${ICON_GAP}px;"><a href="${SITE.url}" target="_blank" style="color:${l.fill};text-decoration:none;">${esc(l.text)}</a></td></tr>`;
+          }
           if (l.key === 'email') {
             return `<tr><td style="${common}color:${BRAND.white};"><img src="${esc(base)}envelope.png" width="${ICON_W}" height="${ICON_H}" alt="" style="display:inline-block;width:${ICON_W}px;height:${ICON_H}px;border:0;vertical-align:middle;margin-right:${ICON_GAP}px;"><a href="mailto:${esc(l.raw)}" style="color:${BRAND.white};text-decoration:none;">${esc(l.text)}</a></td></tr>`;
           }
@@ -349,5 +365,5 @@
     return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${W}" height="${H}" bgcolor="${BRAND.bg}"${bgImg} style="width:${W}px;height:${H}px;background-color:${BRAND.bg};${bgCss}border-collapse:separate;border-radius:${st.rounded ? 8 : 0}px;mso-table-lspace:0pt;mso-table-rspace:0pt;"><tr>${cells.join('')}</tr></table>`;
   }
 
-  global.SwiftSignature = { W, H, BRAND, SCENE_W, CENTER_W, CENTER_FOCUS, SCENE_CLEAR, SCENERY, sceneryBackgroundSVG, sceneryCenterSVG, DEFAULTS, LOGO_SVG, LOGO_URI, layout, toSVG, toCanvas, toPNG, toHTML };
+  global.SwiftSignature = { SITE, globeSVG, W, H, BRAND, SCENE_W, CENTER_W, CENTER_FOCUS, SCENE_CLEAR, SCENERY, sceneryBackgroundSVG, sceneryCenterSVG, DEFAULTS, LOGO_SVG, LOGO_URI, layout, toSVG, toCanvas, toPNG, toHTML };
 })(window);
