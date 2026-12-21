@@ -339,7 +339,7 @@
       } else if (s.type === 'word') {
         cells.push(`<td width="${w}" valign="middle"${cellBg(s)} style="width:${w}px;${cellBgCss(s)}white-space:nowrap;font-family:${FONT};font-size:${s.size}px;line-height:${s.size}px;font-weight:bold;color:${BRAND.white};"><a href="${SITE.url}" target="_blank" style="color:${BRAND.white};text-decoration:none;">Swift<span style="color:${BRAND.mint};">Servers</span></a></td>`);
       } else if (s.type === 'divider') {
-        cells.push(`<td width="2" valign="middle" style="width:2px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="2" height="52" bgcolor="${BRAND.mint}" style="width:2px;height:52px;background-color:${BRAND.mint};font-size:0;line-height:0;">&nbsp;</td></tr></table></td>`);
+        cells.push(`<td width="2" valign="middle" style="width:2px;font-size:0;line-height:0;"><img src="${esc(base)}divider.png" width="2" height="52" alt="" style="display:block;width:2px;height:52px;border:0;"></td>`);
       } else if (s.type === 'details') {
         const rows = s.lines.map((l, i) => {
           const mt = i === 0 ? 0 : s.lines.length > 3 ? 2 : (s.lines[i - 1].key === 'name' ? 5 : 6);
@@ -357,11 +357,11 @@
       cursor = x + w;
     }
     spacer(W - cursor);
-    // Scenery rides on a 520x80 background image; clients without background-image support show plain charcoal.
-    const bgFile = model.scenery === 'left' ? 'scenery-bg-left.png' : 'scenery-bg.png';
-    const edgeScene = model.scenery && model.scenery !== 'center';
-    const bgImg = edgeScene ? ` background="${esc(base)}${bgFile}"` : '';
-    const bgCss = edgeScene ? `background-image:url('${esc(base)}${bgFile}');background-repeat:no-repeat;background-position:0 0;` : '';
+    // The charcoal is always a 520x80 image (with or without mountains): dark-mode email clients
+    // recolour CSS colours but not images. The CSS colour stays as a fallback.
+    const bgFile = { left: 'scenery-bg-left.png', right: 'scenery-bg.png' }[model.scenery] || 'bg.png';
+    const bgImg = ` background="${esc(base)}${bgFile}"`;
+    const bgCss = `background-image:url('${esc(base)}${bgFile}');background-repeat:no-repeat;background-position:0 0;`;
     return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="${W}" height="${H}" bgcolor="${BRAND.bg}"${bgImg} style="width:${W}px;height:${H}px;background-color:${BRAND.bg};${bgCss}border-collapse:separate;border-radius:${st.rounded ? 8 : 0}px;mso-table-lspace:0pt;mso-table-rspace:0pt;"><tr>${cells.join('')}</tr></table>`;
   }
 

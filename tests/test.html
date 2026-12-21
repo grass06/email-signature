@@ -149,11 +149,14 @@
     const noSite = st({ showWebsite: false });
     check('website toggle removes the line', !SS.toSVG(noSite, SS.layout(noSite)).includes('>swiftservers.org<'));
     const holder = document.createElement('div'); holder.innerHTML = h; document.body.appendChild(holder);
+    await Promise.all([...holder.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
     const hb = holder.firstChild.getBoundingClientRect(); holder.remove();
     check('HTML signature renders at exactly 520x80', hb.width === 520 && hb.height === 80, hb.width + 'x' + hb.height);
     const gc = document.createElement('canvas'); gc.width = 28; gc.height = 24; const gi = new Image();
     gi.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="24" viewBox="0 0 14 12">' + SS.globeSVG(0, 0) + '</svg>');
     await gi.decode(); gc.getContext('2d').drawImage(gi, 0, 0);
+    check('HTML background and divider are images in every scenery mode (dark-mode safe)', [{ scenery: false }, { scenerySide: 'center' }, { scenerySide: 'left' }, {}].every((o) => { const s = st(o); const x = SS.toHTML(s, SS.layout(s)); return /^<table[^>]* background="[^"]+bg(-left)?\.png"/.test(x) && x.includes('divider.png'); }));
+    const solid = (w, hh, c) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = hh; const g = cv.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, w, hh); return cv.toDataURL('image/png'); };
     check('HTML uses hosted logo PNG', h.includes('src="' + SS.DEFAULTS.assetBase + 'logo.png"'));
     const outerCells = h.replace(/^<table[^>]*><tr>/, '').replace(/<\/tr><\/table>$/, '');
     const topLevel = []; let depth = 0;
@@ -186,7 +189,7 @@
 
     document.getElementById('out').textContent = JSON.stringify({
       results, html: h,
-      files: { 'assets/scenery-bg.png': await bgPng('right'), 'assets/scenery-bg-left.png': await bgPng('left'), 'assets/scenery-center.png': await (async () => { const cv = document.createElement('canvas'); cv.width = Math.round(SS.CENTER_W); cv.height = 80; const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SS.sceneryCenterSVG()); await im.decode(); cv.getContext('2d').drawImage(im, 0, 0); return cv.toDataURL('image/png'); })(), 'tests/out/center@2x.png': (await SS.toCanvas(ctr, cm, 2)).toDataURL('image/png'), 'tests/out/compact-center@2x.png': (await SS.toCanvas(cpc, cpm, 2)).toDataURL('image/png'), 'assets/logo.png': lc.toDataURL('image/png'), 'assets/envelope.png': ec.toDataURL('image/png'), 'assets/globe.png': gc.toDataURL('image/png'),
+      files: { 'assets/scenery-bg.png': await bgPng('right'), 'assets/scenery-bg-left.png': await bgPng('left'), 'assets/scenery-center.png': await (async () => { const cv = document.createElement('canvas'); cv.width = Math.round(SS.CENTER_W); cv.height = 80; const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(SS.sceneryCenterSVG()); await im.decode(); cv.getContext('2d').drawImage(im, 0, 0); return cv.toDataURL('image/png'); })(), 'tests/out/center@2x.png': (await SS.toCanvas(ctr, cm, 2)).toDataURL('image/png'), 'tests/out/compact-center@2x.png': (await SS.toCanvas(cpc, cpm, 2)).toDataURL('image/png'), 'assets/logo.png': lc.toDataURL('image/png'), 'assets/bg.png': solid(520, 80, '#0d0d0d'), 'assets/divider.png': solid(4, 104, '#4dcda4'), 'assets/envelope.png': ec.toDataURL('image/png'), 'assets/globe.png': gc.toDataURL('image/png'),
         'tests/out/default.png': defPng, 'tests/out/default@2x.png': def2x, 'tests/out/long@2x.png': longPng,
         'tests/out/compact@2x.png': variants.compact, 'tests/out/reversed@2x.png': variants.reversed, 'tests/out/left@2x.png': (await SS.toCanvas(left, lm, 2)).toDataURL('image/png'), 'tests/out/left-reversed@2x.png': await (async () => { const s = st({ layout: 'reversed', scenerySide: 'left' }); return (await SS.toCanvas(s, SS.layout(s), 2)).toDataURL('image/png'); })() },
     });
